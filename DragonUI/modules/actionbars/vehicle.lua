@@ -88,6 +88,7 @@ end
 local SLIDE_TIME = 0.30
 local SLIDE_GONEYPOS = 130
 local slideDriver = CreateFrame('Frame')
+slideDriver:Hide()
 local slideReverse, slideStart
 
 local function VehicleSlide_SetAnchor(frame, point, relativeTo, relativePoint, x, y)
@@ -138,7 +139,7 @@ end
 
 local function VehicleSlide_Stop()
     slideStart = nil
-    slideDriver:SetScript('OnUpdate', nil)
+    slideDriver:Hide()
 end
 
 local function VehicleSlide_SnapAll()
@@ -160,6 +161,7 @@ local function VehicleSlide_OnUpdate()
     if not VehicleSlide_PlaceAll(slideReverse and (1 - fraction) or fraction) then VehicleSlide_Stop() end
 end
 
+local slideDriverReady = false
 local function VehicleSlide_Start(reverse)
     if not VehicleModule.applied then return end
     VehicleSlide_Stop()
@@ -168,11 +170,15 @@ local function VehicleSlide_Start(reverse)
         VehicleSlide_QueueSnap()
         return
     end
-    slideDriver:SetScript('OnUpdate', VehicleSlide_OnUpdate)
+    if not slideDriverReady then
+        slideDriverReady = true
+        slideDriver:SetScript('OnUpdate', VehicleSlide_OnUpdate)
+    end
+    slideDriver:Show()
 end
 
 local function VehicleSlide_IsAnimating()
-    return slideDriver:GetScript('OnUpdate') ~= nil
+    return slideDriver:IsShown()
 end
 
 local slideFrame = CreateFrame('Frame')

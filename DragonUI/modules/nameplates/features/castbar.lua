@@ -330,23 +330,25 @@ function NP.castbar.OnNativeCastShown(plateData)
     if not snapFrame then
         snapFrame = CreateFrame("Frame")
         snapFrame:Hide()
+        snapFrame:SetScript("OnUpdate", function(self)
+            self:Hide()
+            local pd = self._plateData
+            if not pd or not NP.castbar.IsNativeCastVisible(pd) then
+                return
+            end
+            local b = pd.minaCast
+            if b and ReadNativeCastShieldShown(pd) and not b._nativeCastShield then
+                b._nativeCastShield = true
+                b._notInterruptible = true
+                if b.IsShown and b:IsShown() then
+                    NP.castbar.UpdateCastInterruptibleVisuals(b, pd, false)
+                end
+                NP.engine.QueuePlate(pd, NP.engine.Callbacks.OnUpdateCastbar)
+            end
+        end)
         plateData._castShieldSnapFrame = snapFrame
     end
-    snapFrame:SetScript("OnUpdate", function(self)
-        self:Hide()
-        if not NP.castbar.IsNativeCastVisible(plateData) then
-            return
-        end
-        local b = plateData.minaCast
-        if b and ReadNativeCastShieldShown(plateData) and not b._nativeCastShield then
-            b._nativeCastShield = true
-            b._notInterruptible = true
-            if b.IsShown and b:IsShown() then
-                NP.castbar.UpdateCastInterruptibleVisuals(b, plateData, false)
-            end
-            NP.engine.QueuePlate(plateData, NP.engine.Callbacks.OnUpdateCastbar)
-        end
-    end)
+    snapFrame._plateData = plateData
     snapFrame:Show()
 end
 
@@ -355,7 +357,6 @@ function NP.castbar.OnNativeCastHidden(plateData)
     local snapFrame = plateData._castShieldSnapFrame
     if snapFrame then
         snapFrame:Hide()
-        snapFrame:SetScript("OnUpdate", nil)
     end
     CastLog(plateData, "native hide last=%s max=%s", tostring(plateData._nativeCastLastVal),
         tostring(plateData._nativeCastMaxVal))

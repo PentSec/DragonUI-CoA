@@ -112,10 +112,12 @@ local function SetWarning(on)
         pulseAlpha, pulseDir = 0, 1
         soundTimer = SOUND_INTERVAL
         flashFrame:SetAlpha(0)
+        if not flashFrame._onUpdateRegistered then
+            flashFrame._onUpdateRegistered = true
+            flashFrame:SetScript("OnUpdate", OnUpdate)
+        end
         flashFrame:Show()
-        flashFrame:SetScript("OnUpdate", OnUpdate)
     else
-        flashFrame:SetScript("OnUpdate", nil)
         flashFrame:Hide()
     end
 end

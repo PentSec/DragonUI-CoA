@@ -604,7 +604,7 @@ local function EndFeedback()
     feedback.barTexture:Hide()
     feedback.lossGlow:Hide()
     feedback.gainGlow:Hide()
-    feedback:SetScript("OnUpdate", nil)
+    if feedback.driver then feedback.driver:Hide() end
 end
 
 local function RemoveFullPowerAnims()
@@ -615,7 +615,7 @@ local function RemoveFullPowerAnims()
     pulse.stay:SetAlpha(0)
     pulse.yellow:SetAlpha(0)
     pulse.soft:SetAlpha(0)
-    pulse:SetScript("OnUpdate", nil)
+    if pulse.driver then pulse.driver:Hide() end
 end
 
 local function UpdatePowerBar()
@@ -655,6 +655,55 @@ end
 -- Power effects
 -- =============================================================================
 
+local function FeedbackDriverOnUpdate(driver)
+    local self = driver._feedback
+    local now = GetTime()
+    if self.updatingGain then
+        local elapsed = now - self.gainStart
+        if elapsed > 0.5 then
+            self.gainGlow:Hide()
+            self.updatingGain = false
+        else
+            local currentPower = UnitPower("player", powerType)
+            if currentPower > self.newValue then self.newValue = currentPower end
+
+            local current = self.oldValue + (self.newValue - self.oldValue) * (elapsed / 0.5)
+            local total = self.maxValue > 0 and self.maxValue or 1
+            local gainWidth = (self.newValue - current) / total * (power.width or 0)
+            if gainWidth < 0.5 then
+                self.gainGlow:Hide()
+                self.updatingGain = false
+            else
+                self.gainGlow:ClearAllPoints()
+                self.gainGlow:SetPoint("TOPLEFT", self, "TOPLEFT", current / total * (power.width or 0), 0)
+                self.gainGlow:SetSize(gainWidth, power.height or 0)
+                self.gainGlow:SetTexCoord(Clamp(current / total, 0, 1, 0), Clamp(self.newValue / total, 0, 1, 0), 0, 1)
+                self.gainGlow:Show()
+            end
+        end
+    end
+
+    if self.updatingLoss then
+        local elapsed = now - self.lossStart
+        if elapsed > 0.6 then
+            self.lossGlow:Hide()
+            self.barTexture:Hide()
+            self.updatingLoss = false
+        else
+            if elapsed < 0.25 then
+                self.lossGlow:SetAlpha(Lerp(0, 0.75, elapsed / 0.25))
+            else
+                self.lossGlow:SetAlpha(Lerp(0.75, 0, (elapsed - 0.25) / 0.35))
+            end
+            self.barTexture:SetAlpha(elapsed < 0.4 and 1 or Lerp(1, 0, (elapsed - 0.4) / 0.2))
+        end
+    end
+
+    if not self.updatingGain and not self.updatingLoss then
+        driver:Hide()
+    end
+end
+
 local function StartFeedback(oldValue, newValue)
     local feedback = power.feedback
     local maximum = feedback.maxValue
@@ -689,53 +738,14 @@ local function StartFeedback(oldValue, newValue)
         return
     end
 
-    feedback:SetScript("OnUpdate", function(self)
-        local now = GetTime()
-        if self.updatingGain then
-            local elapsed = now - self.gainStart
-            if elapsed > 0.5 then
-                self.gainGlow:Hide()
-                self.updatingGain = false
-            else
-                local currentPower = UnitPower("player", powerType)
-                if currentPower > self.newValue then self.newValue = currentPower end
-
-                local current = self.oldValue + (self.newValue - self.oldValue) * (elapsed / 0.5)
-                local total = self.maxValue > 0 and self.maxValue or 1
-                local gainWidth = (self.newValue - current) / total * (power.width or 0)
-                if gainWidth < 0.5 then
-                    self.gainGlow:Hide()
-                    self.updatingGain = false
-                else
-                    self.gainGlow:ClearAllPoints()
-                    self.gainGlow:SetPoint("TOPLEFT", self, "TOPLEFT", current / total * (power.width or 0), 0)
-                    self.gainGlow:SetSize(gainWidth, power.height or 0)
-                    self.gainGlow:SetTexCoord(Clamp(current / total, 0, 1, 0), Clamp(self.newValue / total, 0, 1, 0), 0, 1)
-                    self.gainGlow:Show()
-                end
-            end
-        end
-
-        if self.updatingLoss then
-            local elapsed = now - self.lossStart
-            if elapsed > 0.6 then
-                self.lossGlow:Hide()
-                self.barTexture:Hide()
-                self.updatingLoss = false
-            else
-                if elapsed < 0.25 then
-                    self.lossGlow:SetAlpha(Lerp(0, 0.75, elapsed / 0.25))
-                else
-                    self.lossGlow:SetAlpha(Lerp(0.75, 0, (elapsed - 0.25) / 0.35))
-                end
-                self.barTexture:SetAlpha(elapsed < 0.4 and 1 or Lerp(1, 0, (elapsed - 0.4) / 0.2))
-            end
-        end
-
-        if not self.updatingGain and not self.updatingLoss then
-            self:SetScript("OnUpdate", nil)
-        end
-    end)
+    if not feedback.driver then
+        local driver = CreateFrame("Frame")
+        driver._feedback = feedback
+        driver:Hide()
+        driver:SetScript("OnUpdate", FeedbackDriverOnUpdate)
+        feedback.driver = driver
+    end
+    feedback.driver:Show()
 end
 
 local function EaseIn(progress) return progress * progress end
@@ -800,10 +810,22 @@ local function StartFullPowerIfFull(value)
         pulse.fadeTime = nil
         pulse:SetAlpha(1)
         pulse.pulseTime = pulse.pulseTime or 0
-        pulse:SetScript("OnUpdate", TickFullPower)
+        if not pulse.driver then
+            local driver = CreateFrame("Frame")
+            driver:Hide()
+            driver:SetScript("OnUpdate", function(_, dt) TickFullPower(pulse, dt) end)
+            pulse.driver = driver
+        end
+        pulse.driver:Show()
     elseif not pulse.fadeTime and playing then
         pulse.fadeTime = 0
-        pulse:SetScript("OnUpdate", TickFullPower)
+        if not pulse.driver then
+            local driver = CreateFrame("Frame")
+            driver:Hide()
+            driver:SetScript("OnUpdate", function(_, dt) TickFullPower(pulse, dt) end)
+            pulse.driver = driver
+        end
+        pulse.driver:Show()
     end
 end
 
@@ -993,7 +1015,13 @@ eventFrame:SetScript("OnEvent", function(_, event)
         local pulse = power and power.fullPower
         if pulse and pulse.active and (pulse.spikeTime or pulse.pulseTime) and not pulse.fadeTime then
             pulse.fadeTime = 0
-            pulse:SetScript("OnUpdate", TickFullPower)
+            if not pulse.driver then
+                local driver = CreateFrame("Frame")
+                driver:Hide()
+                driver:SetScript("OnUpdate", function(_, dt) TickFullPower(pulse, dt) end)
+                pulse.driver = driver
+            end
+            pulse.driver:Show()
         end
     elseif event == "PLAYER_ENTERING_WORLD" then
         playerGUID = UnitGUID("player")

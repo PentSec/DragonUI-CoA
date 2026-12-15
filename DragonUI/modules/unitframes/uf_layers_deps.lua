@@ -367,15 +367,15 @@ local function dropTick(fb, t)
     end
 end
 
-local function feedbackOnUpdate(frame)
-    local fb = feedbackByFrame[frame]
+local function feedbackOnUpdate(driver)
+    local fb = feedbackByFrame[driver]
     if fb then
         local now = GetTime()
         if fb.gainAt then gainTick(fb, now - fb.gainAt) end
         if fb.dropAt then dropTick(fb, now - fb.dropAt) end
         if fb.gainAt or fb.dropAt then return end
     end
-    frame:SetScript("OnUpdate", nil)
+    driver:Hide()
 end
 
 local function placeSpan(tex, host, x, width, height, left, right)
@@ -411,7 +411,14 @@ function kit.FeedbackChanged(fb, old, new)
     else
         return
     end
-    frame:SetScript("OnUpdate", feedbackOnUpdate)
+    if not fb.driver then
+        local driver = CreateFrame("Frame")
+        driver:Hide()
+        driver:SetScript("OnUpdate", feedbackOnUpdate)
+        feedbackByFrame[driver] = fb
+        fb.driver = driver
+    end
+    fb.driver:Show()
 end
 
 local FX_SHEET = LAYER_ART .. "PlayerFrameFX"

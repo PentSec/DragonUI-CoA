@@ -700,16 +700,18 @@ function UF.SmallFrame.Create(opts)
 
         if not Module.visibilityUpdateFrame then
             Module.visibilityUpdateFrame = CreateFrame("Frame")
+            Module.visibilityUpdateFrame:Hide()
+            Module.visibilityUpdateFrame:SetScript("OnUpdate", function(self)
+                self:Hide()
+                pendingVisibilityUpdate = false
+
+                if Module.pendingVisibilityRefresh then
+                    ReconcileVisibility()
+                end
+            end)
         end
 
-        Module.visibilityUpdateFrame:SetScript("OnUpdate", function(self)
-            self:SetScript("OnUpdate", nil)
-            pendingVisibilityUpdate = false
-
-            if Module.pendingVisibilityRefresh then
-                ReconcileVisibility()
-            end
-        end)
+        Module.visibilityUpdateFrame:Show()
     end
 
     RequestVisibilityRefreshFromEvent = function()
@@ -739,18 +741,20 @@ function UF.SmallFrame.Create(opts)
             if not Module.configured and IsEnabled() then
                 if not Module.retryFrame then
                     Module.retryFrame = CreateFrame("Frame")
+                    Module.retryFrame:Hide()
+                    Module.retryFrame:SetScript("OnUpdate", function(retryself)
+                        retryself._retryCount = (retryself._retryCount or 0) + 1
+                        if Module.configured or retryself._retryCount > 50 then
+                            retryself:Hide()
+                            return
+                        end
+                        if frames.main and not Module.configured then
+                            InitializeFrame()
+                        end
+                    end)
                 end
-                local retryCount = 0
-                Module.retryFrame:SetScript("OnUpdate", function(retryself, elapsed)
-                    retryCount = retryCount + 1
-                    if Module.configured or retryCount > 50 then
-                        retryself:SetScript("OnUpdate", nil)
-                        return
-                    end
-                    if frames.main and not Module.configured then
-                        InitializeFrame()
-                    end
-                end)
+                Module.retryFrame._retryCount = 0
+                Module.retryFrame:Show()
             end
 
             -- Ensure visibility after entering world

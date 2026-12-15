@@ -74,6 +74,25 @@ local function ApplyAlpha(entry, alpha)
     end
 end
 
+local function FadeDriverOnUpdate(self, elapsed)
+    local entry = self._entry
+    if not entry then
+        self:Hide()
+        return
+    end
+    entry.elapsed = entry.elapsed + elapsed
+    local progress = entry.elapsed / entry.duration
+    if progress >= 1 then
+        self:Hide()
+        ApplyAlpha(entry, entry.toAlpha)
+        local cb = entry.onComplete
+        entry.onComplete = nil
+        if cb then cb() end
+        return
+    end
+    ApplyAlpha(entry, entry.fromAlpha + ((entry.toAlpha - entry.fromAlpha) * progress))
+end
+
 -- onComplete (optional) fires once the target alpha is actually reached — lets callers defer a
 -- visual change (e.g. a texture swap) until it can't be seen happening mid-fade.
 local function FadeToAlpha(entry, targetAlpha, duration, onComplete)
@@ -83,29 +102,26 @@ local function FadeToAlpha(entry, targetAlpha, duration, onComplete)
     local currentAlpha = Clamp01(entry.frames[1] and entry.frames[1]:GetAlpha() or 1)
 
     if math.abs(currentAlpha - targetAlpha) <= 0.01 or duration <= 0 then
-        if entry.driver then entry.driver:SetScript("OnUpdate", nil) end
+        if entry.driver then entry.driver:Hide() end
+        entry.onComplete = nil
         ApplyAlpha(entry, targetAlpha)
         if onComplete then onComplete() end
         return
     end
 
-    entry.driver = entry.driver or CreateFrame("Frame")
+    if not entry.driver then
+        local driver = CreateFrame("Frame")
+        driver._entry = entry
+        driver:Hide()
+        driver:SetScript("OnUpdate", FadeDriverOnUpdate)
+        entry.driver = driver
+    end
     entry.fromAlpha = currentAlpha
     entry.toAlpha = targetAlpha
     entry.duration = duration
     entry.elapsed = 0
-
-    entry.driver:SetScript("OnUpdate", function(self, elapsed)
-        entry.elapsed = entry.elapsed + elapsed
-        local progress = entry.elapsed / entry.duration
-        if progress >= 1 then
-            self:SetScript("OnUpdate", nil)
-            ApplyAlpha(entry, entry.toAlpha)
-            if onComplete then onComplete() end
-            return
-        end
-        ApplyAlpha(entry, entry.fromAlpha + ((entry.toAlpha - entry.fromAlpha) * progress))
-    end)
+    entry.onComplete = onComplete
+    entry.driver:Show()
 end
 
 -- EnableMouse is protected in combat on secure frames; mouseSafeInCombat opts in known-safe ones.
@@ -127,7 +143,8 @@ function VF.Update(key)
     if not entry then return end
 
     if entry.shouldManage and not entry.shouldManage() then
-        if entry.driver then entry.driver:SetScript("OnUpdate", nil) end
+        if entry.driver then entry.driver:Hide() end
+        entry.onComplete = nil
         entry.state.hovered = false
         return
     end
@@ -312,7 +329,8 @@ end
 function VF.Reset(key, alpha)
     local entry = registry[key]
     if not entry then return end
-    if entry.driver then entry.driver:SetScript("OnUpdate", nil) end
+    if entry.driver then entry.driver:Hide() end
+    entry.onComplete = nil
     ApplyAlpha(entry, alpha or 1)
     ApplyMouseState(entry, nil, true)
 end
@@ -325,8 +343,9 @@ function VF.Unregister(key)
         addon.core:CancelTimer(hoverTimers[key], true)
         hoverTimers[key] = nil
     end
-    if entry.driver then entry.driver:SetScript("OnUpdate", nil) end
-    if entry.poller then entry.poller:SetScript("OnUpdate", nil) end
+    if entry.driver then entry.driver:Hide() end
+    entry.onComplete = nil
+    if entry.poller then entry.poller:Hide() end
     ApplyAlpha(entry, 1)
     registry[key] = nil
 end

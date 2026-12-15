@@ -331,7 +331,7 @@ local collapsedSecondaryFadeDriver
 
 local function StopCollapsedSecondaryFade()
     if collapsedSecondaryFadeDriver then
-        collapsedSecondaryFadeDriver:SetScript("OnUpdate", nil)
+        collapsedSecondaryFadeDriver:Hide()
     end
 end
 
@@ -406,23 +406,26 @@ function addon.RefreshCollapsedSecondaryBagsVisibility(shouldShow)
 
     if not collapsedSecondaryFadeDriver then
         collapsedSecondaryFadeDriver = CreateFrame("Frame")
+        collapsedSecondaryFadeDriver:Hide()
+        collapsedSecondaryFadeDriver:SetScript("OnUpdate", function(self, delta)
+            self._elapsed = self._elapsed + delta
+            local progress = self._elapsed / self._duration
+
+            if progress >= 1 then
+                ApplyCollapsedSecondaryAlpha(1)
+                StopCollapsedSecondaryFade()
+                return
+            end
+
+            local alpha = self._startAlpha + ((1 - self._startAlpha) * progress)
+            ApplyCollapsedSecondaryAlpha(alpha)
+        end)
     end
 
-    local elapsed = 0
-    local duration = 2
-    collapsedSecondaryFadeDriver:SetScript("OnUpdate", function(_, delta)
-        elapsed = elapsed + delta
-        local progress = elapsed / duration
-
-        if progress >= 1 then
-            ApplyCollapsedSecondaryAlpha(1)
-            StopCollapsedSecondaryFade()
-            return
-        end
-
-        local alpha = startAlpha + ((1 - startAlpha) * progress)
-        ApplyCollapsedSecondaryAlpha(alpha)
-    end)
+    collapsedSecondaryFadeDriver._elapsed = 0
+    collapsedSecondaryFadeDriver._duration = 2
+    collapsedSecondaryFadeDriver._startAlpha = startAlpha
+    collapsedSecondaryFadeDriver:Show()
 end
 
 -- Atlas helpers
@@ -1142,15 +1145,18 @@ local function ScheduleHideFrames(delay)
     end
     hidePendingTime = target
 
-    if not hideFramesScheduler:GetScript("OnUpdate") then
+    if not hideFramesScheduler._onUpdateSet then
+        hideFramesScheduler._onUpdateSet = true
+        hideFramesScheduler:Hide()
         hideFramesScheduler:SetScript("OnUpdate", function(self)
             if hidePendingTime and GetTime() >= hidePendingTime then
                 HideUnwantedBagFrames()
                 hidePendingTime = nil
-                self:SetScript("OnUpdate", nil)
+                self:Hide()
             end
         end)
     end
+    hideFramesScheduler:Show()
 end
 
 local function SetupPVPButton(button)

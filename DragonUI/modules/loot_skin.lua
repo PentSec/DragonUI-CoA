@@ -293,14 +293,18 @@ local function StepTweens()
         end
     end
     if #tweens == 0 then
-        driver:SetScript("OnUpdate", nil)
+        driver:Hide()
     end
 end
 
 local function Tween(delay, duration, step, finish)
     tweens[#tweens + 1] = { start = GetTime(), delay = delay, duration = duration, step = step, finish = finish }
-    driver = driver or CreateFrame("Frame")
-    driver:SetScript("OnUpdate", StepTweens)
+    if not driver then
+        driver = CreateFrame("Frame")
+        driver:Hide()
+        driver:SetScript("OnUpdate", StepTweens)
+    end
+    driver:Show()
 end
 
 -- ============================================================================
@@ -682,7 +686,7 @@ end
 local function ResetAnimations()
     wipe(tweens)
     if driver then
-        driver:SetScript("OnUpdate", nil)
+        driver:Hide()
     end
     for _, card in ipairs(cards) do
         card:SetAlpha(1)

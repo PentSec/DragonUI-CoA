@@ -269,9 +269,23 @@ do
         self:Update()
     end
 
+    local hoveredItemSlot = nil
+    local itemSlotHoverDriver = CreateFrame("Frame")
+    itemSlotHoverDriver:Hide()
+    itemSlotHoverDriver:SetScript("OnUpdate", function(driver)
+        if not hoveredItemSlot then
+            driver:Hide()
+            return
+        end
+        hoveredItemSlot:OnUpdate()
+    end)
+
     function ItemSlot:OnHide()
         self._lastShiftState = nil
-        self:SetScript("OnUpdate", nil)
+        if hoveredItemSlot == self then
+            hoveredItemSlot = nil
+            itemSlotHoverDriver:Hide()
+        end
         if self.hasStackSplit and self.hasStackSplit == 1 then
             StackSplitFrame:Hide()
         end
@@ -294,7 +308,8 @@ do
         else
             dummySlot:Hide()
             self._lastShiftState = nil  -- reset so OnUpdate detects shift on first hover
-            self:SetScript("OnUpdate", ItemSlot.OnUpdate)
+            hoveredItemSlot = self
+            itemSlotHoverDriver:Show()
             if self:IsBank() then
                 -- BANK_CONTAINER slots need the bank-specific tooltip API
                 if self:GetItem() then
@@ -340,7 +355,10 @@ do
 
     function ItemSlot:OnLeave()
         self._lastShiftState = nil
-        self:SetScript("OnUpdate", nil)
+        if hoveredItemSlot == self then
+            hoveredItemSlot = nil
+            itemSlotHoverDriver:Hide()
+        end
         self.UpdateTooltip = nil
         GameTooltip:Hide()
         if GameTooltip.shoppingTooltips then

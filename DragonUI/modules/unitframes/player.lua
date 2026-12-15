@@ -2961,12 +2961,12 @@ end
 local function PlayerSlide_Stop()
     slideStart = nil
     if slideDriver then
-        slideDriver:SetScript("OnUpdate", nil)
+        slideDriver:Hide()
     end
 end
 
 local function PlayerSlide_IsRunning()
-    return slideDriver ~= nil and slideDriver:GetScript("OnUpdate") ~= nil
+    return slideDriver ~= nil and slideDriver:IsShown()
 end
 
 -- Returns false when combat blocks the move; PlayerFrame:SetPoint is protected there.
@@ -3012,10 +3012,12 @@ local function PlayerSlide_Start(reverse)
     end
     if not slideDriver then
         slideDriver = CreateFrame("Frame")
+        slideDriver:Hide()
+        slideDriver:SetScript("OnUpdate", PlayerSlide_OnUpdate)
     end
     -- t0 comes from the first tick we receive; SetUpAnimation's shared clock eats a whole slide after a reload
     slideStart = nil
-    slideDriver:SetScript("OnUpdate", PlayerSlide_OnUpdate)
+    slideDriver:Show()
 end
 
 local function PlayerSlide_Out()
@@ -3441,18 +3443,20 @@ local function SetupPlayerEvents()
                 -- ensure our position is the final one.
                 if not Module.regenDelayFrame then
                     Module.regenDelayFrame = CreateFrame("Frame")
+                    Module.regenDelayFrame:Hide()
+                    Module.regenDelayFrame:SetScript("OnUpdate", function(self)
+                        Module.regenDelayAttempts = (Module.regenDelayAttempts or 0) + 1
+                        if Module.regenDelayAttempts >= 3 then -- After 3 frames (~0.1s)
+                            if not InCombatLockdown() then
+                                ApplyPlayerConfig()
+                                ChangePlayerframe()
+                            end
+                            self:Hide()
+                        end
+                    end)
                 end
                 Module.regenDelayAttempts = 0
-                Module.regenDelayFrame:SetScript("OnUpdate", function(self)
-                    Module.regenDelayAttempts = (Module.regenDelayAttempts or 0) + 1
-                    if Module.regenDelayAttempts >= 3 then -- After 3 frames (~0.1s)
-                        if not InCombatLockdown() then
-                            ApplyPlayerConfig()
-                            ChangePlayerframe()
-                        end
-                        self:SetScript("OnUpdate", nil)
-                    end
-                end)
+                Module.regenDelayFrame:Show()
             end
         end,
 
@@ -4211,7 +4215,7 @@ end
 
 local function Ghost_Stop()
     if ghostDriver then
-        ghostDriver:SetScript("OnUpdate", nil)
+        ghostDriver:Hide()
     end
     if ghostFrame then
         ghostFrame:Hide()
@@ -4258,8 +4262,10 @@ local function Ghost_Start(reverse)
     ghostFrame:Show()
     if not ghostDriver then
         ghostDriver = CreateFrame("Frame")
+        ghostDriver:Hide()
+        ghostDriver:SetScript("OnUpdate", Ghost_OnUpdate)
     end
-    ghostDriver:SetScript("OnUpdate", Ghost_OnUpdate)
+    ghostDriver:Show()
     return true
 end
 
@@ -4280,7 +4286,7 @@ local maskDriver, maskStart, maskLastWrite, maskFadeStart, maskAlpha
 local function PlayerMask_Stop()
     Ghost_Stop()
     if maskDriver then
-        maskDriver:SetScript("OnUpdate", nil)
+        maskDriver:Hide()
     end
     maskStart = nil
     maskFadeStart = nil
@@ -4344,8 +4350,10 @@ local function PlayerMask_Begin()
     Ghost_SafeStart(false)
     if not maskDriver then
         maskDriver = CreateFrame("Frame")
+        maskDriver:Hide()
+        maskDriver:SetScript("OnUpdate", PlayerMask_OnUpdate)
     end
-    maskDriver:SetScript("OnUpdate", PlayerMask_OnUpdate)
+    maskDriver:Show()
 end
 
 -- hooksecurefunc fires after Blizzard's SetPoint, so our position is restored in the same frame.

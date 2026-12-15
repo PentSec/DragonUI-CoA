@@ -256,15 +256,15 @@ end
 
 local function Clear(bar)
     bar.start, bar.duration, bar.pausedAt = nil, nil, nil
-    bar.frame:SetScript("OnUpdate", nil)
+    if bar.driver then bar.driver:Hide() end
     bar.fill:Hide()
     bar.pip:Hide()
     bar.tenths = 0
     bar.time:SetText("0.0")
 end
 
-local function OnUpdate(frame)
-    local bar = frame.swingBar
+local function OnUpdate(driver)
+    local bar = driver.swingBar
     local remaining = bar.start + bar.duration - (bar.pausedAt or GetTime())
     if remaining <= 0 then
         Clear(bar)
@@ -289,8 +289,15 @@ local function Sync(bar)
     if start and duration and duration > 0 and start + duration > (pausedAt or GetTime()) then
         bar.start, bar.duration, bar.pausedAt = start, duration, pausedAt
         bar.pip:Show()
-        bar.frame:SetScript("OnUpdate", OnUpdate)
-        OnUpdate(bar.frame)
+        if not bar.driver then
+            local driver = CreateFrame("Frame")
+            driver.swingBar = bar
+            driver:Hide()
+            driver:SetScript("OnUpdate", OnUpdate)
+            bar.driver = driver
+        end
+        bar.driver:Show()
+        OnUpdate(bar.driver)
     else
         Clear(bar)
     end
@@ -429,7 +436,7 @@ end)
 
 local function StartPreview(bar)
     bar.previewing = true
-    bar.frame:SetScript("OnUpdate", nil)
+    if bar.driver then bar.driver:Hide() end
     UpdateShownState()
     Layout(bar)
 end

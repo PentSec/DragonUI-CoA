@@ -185,22 +185,24 @@ function UF.TargetStyle.Create(opts)
 
         if not Module.positionStabilizer then
             Module.positionStabilizer = CreateFrame("Frame")
+            Module.positionStabilizer:Hide()
+            Module.positionStabilizer:SetScript("OnUpdate", function(self, dt)
+                self._elapsed = self._elapsed + dt
+
+                -- Re-apply often for a short window to win any delayed Blizzard reanchor.
+                if Module.configured then
+                    ApplyWidgetPosition()
+                end
+
+                if self._elapsed >= self._maxDuration then
+                    self:Hide()
+                end
+            end)
         end
 
-        local elapsed = 0
-        local maxDuration = duration or 1.0
-        Module.positionStabilizer:SetScript("OnUpdate", function(self, dt)
-            elapsed = elapsed + dt
-
-            -- Re-apply often for a short window to win any delayed Blizzard reanchor.
-            if Module.configured then
-                ApplyWidgetPosition()
-            end
-
-            if elapsed >= maxDuration then
-                self:SetScript("OnUpdate", nil)
-            end
-        end)
+        Module.positionStabilizer._elapsed = 0
+        Module.positionStabilizer._maxDuration = duration or 1.0
+        Module.positionStabilizer:Show()
     end
 
     -- ================================================================
@@ -966,33 +968,37 @@ function UF.TargetStyle.Create(opts)
         refreshFrame.maxPasses = 3
         refreshFrame.targetGUID = UnitGUID(unitToken)
 
-        refreshFrame:SetScript("OnUpdate", function(self, dt)
-            self.elapsed = self.elapsed + dt
-            if self.elapsed >= self.delay then
-                self.elapsed = 0
-                self.passes = self.passes + 1
+        if not refreshFrame._onUpdateSet then
+            refreshFrame._onUpdateSet = true
+            refreshFrame:SetScript("OnUpdate", function(self, dt)
+                self.elapsed = self.elapsed + dt
+                if self.elapsed >= self.delay then
+                    self.elapsed = 0
+                    self.passes = self.passes + 1
 
-                if UnitExists(unitToken) then
-                    local currentGUID = UnitGUID(unitToken)
-                    if (not self.targetGUID) or (not currentGUID) or currentGUID == self.targetGUID then
-                        UpdateClassification()
-                    else
-                        -- Unit swapped again during delay; apply once for the new unit.
-                        UpdateClassification()
+                    if UnitExists(unitToken) then
+                        local currentGUID = UnitGUID(unitToken)
+                        if (not self.targetGUID) or (not currentGUID) or currentGUID == self.targetGUID then
+                            UpdateClassification()
+                        else
+                            -- Unit swapped again during delay; apply once for the new unit.
+                            UpdateClassification()
+                        end
+                    elseif frameElements.elite then
+                        if addon.TextSystem.IsEditorActive() then
+                            PreviewDragon()
+                        else
+                            frameElements.elite:Hide()
+                        end
                     end
-                elseif frameElements.elite then
-                    if addon.TextSystem.IsEditorActive() then
-                        PreviewDragon()
-                    else
-                        frameElements.elite:Hide()
+
+                    if self.passes >= self.maxPasses then
+                        self:Hide()
                     end
                 end
-
-                if self.passes >= self.maxPasses then
-                    self:SetScript("OnUpdate", nil)
-                end
-            end
-        end)
+            end)
+        end
+        refreshFrame:Show()
     end
 
     -- ================================================================
