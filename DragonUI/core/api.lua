@@ -1460,19 +1460,46 @@ end
 -- DELAYED EXECUTION (unified timer — replaces 3 different implementations)
 -- ============================================================================
 
--- Frame pool for delayed execution (C_Timer replacement for 3.3.5a)
-addon._timerPool = addon._timerPool or {}
+-- Single hidden driver frame for delayed execution (C_Timer replacement for 3.3.5a).
+-- SetScript is called once at load time; timers toggle Show/Hide to avoid
+-- 3.3.5a SetScript Lua registry growth ("memory allocation error: block too big").
+local activeTimers = {}
+local timerEntryPool = {}
+local timerDriver = CreateFrame("Frame")
+timerDriver:Hide()
 
-local function TimerOnUpdate(self, dt)
-    self._elapsed = self._elapsed + dt
-    if self._elapsed >= self._delay then
-        self:SetScript("OnUpdate", nil)
-        tinsert(addon._timerPool, self)
-        local cb = self._callback
-        self._callback = nil
-        cb()
+local function TimerDriverOnUpdate(self, dt)
+    local due
+    local i = 1
+    while i <= #activeTimers do
+        local entry = activeTimers[i]
+        entry.elapsed = entry.elapsed + dt
+        if entry.elapsed >= entry.delay then
+            due = due or {}
+            due[#due + 1] = entry.callback
+            entry.callback = nil
+            timerEntryPool[#timerEntryPool + 1] = entry
+            local last = #activeTimers
+            activeTimers[i] = activeTimers[last]
+            activeTimers[last] = nil
+        else
+            i = i + 1
+        end
+    end
+
+    if #activeTimers == 0 then
+        self:Hide()
+    end
+
+    if due then
+        local errHandler = geterrorhandler()
+        for j = 1, #due do
+            xpcall(due[j], errHandler)
+        end
     end
 end
+
+timerDriver:SetScript("OnUpdate", TimerDriverOnUpdate)
 
 -- Schedule a callback after a delay (seconds)
 -- @param delay: number — seconds to wait
@@ -1487,12 +1514,14 @@ function addon:After(delay, callback)
         delay = 0
     end
 
-    local f = tremove(self._timerPool) or CreateFrame("Frame")
-    f._elapsed = 0
-    f._delay = delay
-    f._callback = callback
-    -- One shared handler: no new closure per call.
-    f:SetScript("OnUpdate", TimerOnUpdate)
+    local entry = tremove(timerEntryPool) or {}
+    entry.elapsed = 0
+    entry.delay = delay
+    entry.callback = callback
+    activeTimers[#activeTimers + 1] = entry
+    if not timerDriver:IsShown() then
+        timerDriver:Show()
+    end
 end
 
 -- ============================================================================
