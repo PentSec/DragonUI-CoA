@@ -682,12 +682,50 @@ local function FadeOutCastbar(unitType, duration)
 end
 
 -- Show success flash and fade out
--- Phase 3: Persistent flash timer frames per unitType to avoid memory leak
+-- Phase 3: Persistent flash timer frames per unitType to avoid memory leak.
+-- SetScript is called once per frame at creation; timers toggle Show/Hide to
+-- avoid 3.3.5a SetScript Lua registry growth ("memory allocation error: block too big").
 local flashTimerFrames = {}
+local OnInterruptFreezeUpdate
+
+local function FlashTimerOnUpdate(self, elapsed)
+    if self.mode == "interrupt" then
+        OnInterruptFreezeUpdate(self, elapsed)
+        return
+    end
+    self.elapsed = self.elapsed + elapsed
+    if self.elapsed >= self.holdDuration then
+        self:Hide()
+        local f = CastbarModule.frames[self.unitType]
+        if f then
+            if f.flash then
+                f.flash:Hide()
+            end
+            f.flashTimer = nil
+            
+            -- Only fade if no new cast started
+            local castbar = f.castbar
+            if castbar and not (castbar.castingEx or castbar.channelingEx) then
+                FadeOutCastbar(self.unitType, 0.5)
+            end
+        end
+    end
+end
+
+local function GetFlashTimerFrame(unitType)
+    local timer = flashTimerFrames[unitType]
+    if not timer then
+        timer = CreateFrame("Frame")
+        timer:Hide()
+        timer:SetScript("OnUpdate", FlashTimerOnUpdate)
+        flashTimerFrames[unitType] = timer
+    end
+    return timer
+end
 
 local function CancelFlashTimer(frames)
     if frames.flashTimer then
-        frames.flashTimer:SetScript("OnUpdate", nil)
+        frames.flashTimer:Hide()
         frames.flashTimer = nil
     end
 end
@@ -709,32 +747,12 @@ local function ShowSuccessFlash(unitType)
         frames.flash:Show()
         
         -- Reuse persistent frame per unitType
-        if not flashTimerFrames[unitType] then
-            flashTimerFrames[unitType] = CreateFrame("Frame")
-        end
-        local flashFrame = flashTimerFrames[unitType]
+        local flashFrame = GetFlashTimerFrame(unitType)
+        flashFrame.mode = "flash"
         flashFrame.elapsed = 0
         flashFrame.unitType = unitType
         flashFrame.holdDuration = holdDuration
-        flashFrame:SetScript("OnUpdate", function(self, elapsed)
-            self.elapsed = self.elapsed + elapsed
-            if self.elapsed >= self.holdDuration then
-                self:SetScript("OnUpdate", nil)
-                local f = CastbarModule.frames[self.unitType]
-                if f then
-                    if f.flash then
-                        f.flash:Hide()
-                    end
-                    f.flashTimer = nil
-                    
-                    -- Only fade if no new cast started
-                    local castbar = f.castbar
-                    if castbar and not (castbar.castingEx or castbar.channelingEx) then
-                        FadeOutCastbar(self.unitType, 0.5)
-                    end
-                end
-            end
-        end)
+        flashFrame:Show()
         
         -- Store flash timer so we can cancel it if new cast starts
         frames.flashTimer = flashFrame
@@ -810,7 +828,7 @@ end
 -- Interrupted bars hold still before fading, as Blizzard's do (CASTING_BAR_HOLD_TIME).
 local INTERRUPT_FREEZE = 0.75
 
-local function OnInterruptFreezeUpdate(self, elapsed)
+OnInterruptFreezeUpdate = function(self, elapsed)
     self.elapsed = self.elapsed + elapsed
     local glow = self.frames.interruptGlow
     if glow and glow:IsShown() then
@@ -819,7 +837,7 @@ local function OnInterruptFreezeUpdate(self, elapsed)
     if self.elapsed < INTERRUPT_FREEZE then
         return
     end
-    self:SetScript("OnUpdate", nil)
+    self:Hide()
     local f = CastbarModule.frames[self.unitType]
     if not f then
         return
@@ -844,10 +862,8 @@ local function FreezeInterruptedCastbar(unitType, fadeDuration)
         FadeOutCastbar(unitType, fadeDuration)
         return
     end
-    if not flashTimerFrames[unitType] then
-        flashTimerFrames[unitType] = CreateFrame("Frame")
-    end
-    local timer = flashTimerFrames[unitType]
+    local timer = GetFlashTimerFrame(unitType)
+    timer.mode = "interrupt"
     timer.elapsed = 0
     timer.unitType = unitType
     timer.frames = frames
@@ -856,7 +872,7 @@ local function FreezeInterruptedCastbar(unitType, fadeDuration)
     if unitType == "player" then
         PlayInterruptFX(frames, GetConfig(unitType))
     end
-    timer:SetScript("OnUpdate", OnInterruptFreezeUpdate)
+    timer:Show()
     frames.flashTimer = timer
 end
 
