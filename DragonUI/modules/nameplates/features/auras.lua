@@ -941,6 +941,32 @@ local function RefreshHostSwipe(host, cfg, now)
     end
 end
 
+local function AuraPollerOnUpdate(driver, elapsed)
+    local host = driver._host
+    if not host then
+        driver:Hide()
+        return
+    end
+    host._debuffSwipeElapsed = (host._debuffSwipeElapsed or 0) + elapsed
+    host._debuffPollElapsed = (host._debuffPollElapsed or 0) + elapsed
+    local swipeDue = host._debuffSwipeElapsed >= SWIPE_UPDATE_INTERVAL
+    local pollDue = host._debuffPollElapsed >= DEBUFF_UPDATE_INTERVAL
+    if not swipeDue and not pollDue then
+        return
+    end
+    -- Resolve cfg/now once per firing frame and share across both tiers.
+    local cfg = NP.config.GetCfg()
+    local now = GetTime()
+    if swipeDue then
+        host._debuffSwipeElapsed = 0
+        RefreshHostSwipe(host, cfg, now)
+    end
+    if pollDue then
+        host._debuffPollElapsed = 0
+        PollHostIcons(host, now, cfg)
+    end
+end
+
 local function SetAuraPoller(host, enabled)
     if not host then
         return
@@ -948,29 +974,20 @@ local function SetAuraPoller(host, enabled)
     host._debuffPollElapsed = 0
     host._debuffSwipeElapsed = 0
     if enabled then
-        host:SetScript("OnUpdate", function(self, elapsed)
-            self._debuffSwipeElapsed = (self._debuffSwipeElapsed or 0) + elapsed
-            self._debuffPollElapsed = (self._debuffPollElapsed or 0) + elapsed
-            local swipeDue = self._debuffSwipeElapsed >= SWIPE_UPDATE_INTERVAL
-            local pollDue = self._debuffPollElapsed >= DEBUFF_UPDATE_INTERVAL
-            if not swipeDue and not pollDue then
-                return
-            end
-            -- Resolve cfg/now once per firing frame and share across both tiers.
-            local cfg = NP.config.GetCfg()
-            local now = GetTime()
-            if swipeDue then
-                self._debuffSwipeElapsed = 0
-                RefreshHostSwipe(self, cfg, now)
-            end
-            if pollDue then
-                self._debuffPollElapsed = 0
-                PollHostIcons(self, now, cfg)
-            end
-        end)
+        local driver = host._auraPollerDriver
+        if not driver then
+            driver = CreateFrame("Frame", nil, host)
+            driver._host = host
+            driver:Hide()
+            driver:SetScript("OnUpdate", AuraPollerOnUpdate)
+            host._auraPollerDriver = driver
+        end
+        driver:Show()
         PollHostIcons(host)
     else
-        host:SetScript("OnUpdate", nil)
+        if host._auraPollerDriver then
+            host._auraPollerDriver:Hide()
+        end
         if host.icons then
             for _, icon in ipairs(host.icons) do
                 if icon and icon.cooldownText then

@@ -500,29 +500,34 @@ do
         driver.elapsed = 0
         driver.opening = opening
         driver.total = (n - 1) * ANIM_STAGGER + ANIM_FADE
+        driver._owner = self
 
         for _, bag in ipairs(self.bagButtons) do
             bag:SetAlpha(opening and 0 or 1)
         end
 
-        local owner = self
-        driver:SetScript("OnUpdate", function(d, elapsed)
-            d.elapsed = d.elapsed + elapsed
-            local count = #owner.bagButtons
-            for i, bag in ipairs(owner.bagButtons) do
-                local step = d.opening and (i - 1) or (count - i)
-                local p = (d.elapsed - step * ANIM_STAGGER) / ANIM_FADE
-                if p < 0 then p = 0 elseif p > 1 then p = 1 end
-                bag:SetAlpha(d.opening and p or (1 - p))
-            end
-            if d.elapsed >= d.total then
-                d:SetScript("OnUpdate", nil)
-                if not d.opening and owner._bagsClosing then
-                    owner._bagsClosing = nil
-                    owner:UpdateBagFrame()
+        if not driver._onUpdateSet then
+            driver._onUpdateSet = true
+            driver:SetScript("OnUpdate", function(d, elapsed)
+                local owner = d._owner
+                d.elapsed = d.elapsed + elapsed
+                local count = #owner.bagButtons
+                for i, bag in ipairs(owner.bagButtons) do
+                    local step = d.opening and (i - 1) or (count - i)
+                    local p = (d.elapsed - step * ANIM_STAGGER) / ANIM_FADE
+                    if p < 0 then p = 0 elseif p > 1 then p = 1 end
+                    bag:SetAlpha(d.opening and p or (1 - p))
                 end
-            end
-        end)
+                if d.elapsed >= d.total then
+                    d:Hide()
+                    if not d.opening and owner._bagsClosing then
+                        owner._bagsClosing = nil
+                        owner:UpdateBagFrame()
+                    end
+                end
+            end)
+        end
+        driver:Show()
     end
 
     function InventoryFrame:ToggleBagFrame()
@@ -754,12 +759,16 @@ do
         self.sets.h = h
         -- One-frame debounce while dragging the resize corner
         if not self._resizeDriver then
-            self._resizeDriver = CreateFrame("Frame", nil, self)
+            local frame = self
+            local d = CreateFrame("Frame", nil, self)
+            d:Hide()
+            d:SetScript("OnUpdate", function(driver)
+                driver:Hide()
+                frame:UpdateItemFrameSize()
+            end)
+            self._resizeDriver = d
         end
-        self._resizeDriver:SetScript("OnUpdate", function(driver)
-            driver:SetScript("OnUpdate", nil)
-            self:UpdateItemFrameSize()
-        end)
+        self._resizeDriver:Show()
     end
 
     function InventoryFrame:UpdateItemFrameSize()

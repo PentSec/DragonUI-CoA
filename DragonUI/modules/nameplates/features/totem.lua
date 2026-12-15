@@ -186,27 +186,44 @@ local function FormatTotemTimeLeft(seconds)
     return tostring(math.ceil(seconds))
 end
 
+local function TotemTimerOnUpdate(driver, elapsed)
+    local icon = driver._icon
+    if not icon then
+        driver:Hide()
+        return
+    end
+    icon._timerElapsed = (icon._timerElapsed or 0) + elapsed
+    if icon._timerElapsed < TOTEM_TIMER_UPDATE_INTERVAL then
+        return
+    end
+    icon._timerElapsed = 0
+    local info = icon._ownTotemInfo
+    if not info or not icon.timerText then return end
+    local remaining = (info.startTime + info.duration) - GetTime()
+    if remaining <= 0 then
+        icon.timerText:SetText("")
+        icon._ownTotemInfo = nil
+    else
+        icon.timerText:SetText(FormatTotemTimeLeft(remaining))
+    end
+end
+
 local function SetTotemTimerPoller(icon, enabled)
     if not icon then return end
     if enabled then
-        icon:SetScript("OnUpdate", function(self, elapsed)
-            self._timerElapsed = (self._timerElapsed or 0) + elapsed
-            if self._timerElapsed < TOTEM_TIMER_UPDATE_INTERVAL then
-                return
-            end
-            self._timerElapsed = 0
-            local info = self._ownTotemInfo
-            if not info or not self.timerText then return end
-            local remaining = (info.startTime + info.duration) - GetTime()
-            if remaining <= 0 then
-                self.timerText:SetText("")
-                self._ownTotemInfo = nil
-            else
-                self.timerText:SetText(FormatTotemTimeLeft(remaining))
-            end
-        end)
+        local driver = icon._timerDriver
+        if not driver then
+            driver = CreateFrame("Frame", nil, icon)
+            driver._icon = icon
+            driver:Hide()
+            driver:SetScript("OnUpdate", TotemTimerOnUpdate)
+            icon._timerDriver = driver
+        end
+        driver:Show()
     else
-        icon:SetScript("OnUpdate", nil)
+        if icon._timerDriver then
+            icon._timerDriver:Hide()
+        end
         if icon.timerText then
             icon.timerText:SetText("")
         end

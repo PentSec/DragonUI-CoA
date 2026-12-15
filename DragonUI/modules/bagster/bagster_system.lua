@@ -55,11 +55,13 @@ local highlightBagsDriver
 local function ScheduleHighlightMainMenuBags()
     if not highlightBagsDriver then
         highlightBagsDriver = CreateFrame("Frame")
+        highlightBagsDriver:Hide()
+        highlightBagsDriver:SetScript("OnUpdate", function(self)
+            self:Hide()
+            HighlightMainMenuBags()
+        end)
     end
-    highlightBagsDriver:SetScript("OnUpdate", function(self)
-        self:SetScript("OnUpdate", nil)
-        HighlightMainMenuBags()
-    end)
+    highlightBagsDriver:Show()
 end
 
 -- Kept for micromenu / older call sites

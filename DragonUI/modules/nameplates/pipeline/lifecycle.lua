@@ -36,7 +36,7 @@ function NP.lifecycle.InvalidatePlateVisuals(plateData, clearGuid)
     if NP.castbar then
         NP.castbar.ResetPlateCastBar(plateData)
         if plateData._castShieldSnapFrame then
-            plateData._castShieldSnapFrame:SetScript("OnUpdate", nil)
+            plateData._castShieldSnapFrame:Hide()
             plateData._castShieldSnapFrame:Hide()
             plateData._castShieldSnapFrame = nil
         end

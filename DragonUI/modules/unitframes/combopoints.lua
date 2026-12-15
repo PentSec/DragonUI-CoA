@@ -616,12 +616,17 @@ local function OnDriverUpdate()
         end
     end
     if not busy then
-        driver:SetScript("OnUpdate", nil)
+        driver:Hide()
     end
 end
 
+local driverReady = false
 local function Wake()
-    driver:SetScript("OnUpdate", OnDriverUpdate)
+    if not driverReady then
+        driverReady = true
+        driver:SetScript("OnUpdate", OnDriverUpdate)
+    end
+    driver:Show()
 end
 
 local function StartTransition(view, element, anim)
@@ -868,7 +873,7 @@ local function RestoreNow()
     arcInUse = false
     SyncRaidMark()
     eventFrame:UnregisterAllEvents()
-    driver:SetScript("OnUpdate", nil)
+    driver:Hide()
     if bar then bar:Hide() end
     if arc then arc:Hide() end
     if column then column:Hide() end

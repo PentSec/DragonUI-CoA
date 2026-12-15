@@ -85,11 +85,11 @@ local function ShowIdle()
     end
 end
 
-local function OnUpdate(bar)
+local function OnUpdate()
     local elapsed = GetTime() - GCD.start
     if elapsed >= GCD.duration then
         GCD.start = nil
-        bar:SetScript("OnUpdate", nil)
+        if GCD.driver then GCD.driver:Hide() end
         ShowIdle()
     else
         SetProgress(elapsed / GCD.duration)
@@ -103,13 +103,13 @@ local function Read()
     local start, duration = GetSpellCooldown(SPELL_ID)
     if start and duration and duration > 0 and start + duration > GetTime() then
         GCD.start, GCD.duration = start, duration
-        GCD.bar:SetScript("OnUpdate", OnUpdate)
+        if GCD.driver then GCD.driver:Show() end
         GCD.bar:Show()
         if GCD.sparkOn then GCD.spark:Show() end
-        OnUpdate(GCD.bar)
+        OnUpdate()
     elseif GCD.start then
         GCD.start = nil
-        GCD.bar:SetScript("OnUpdate", nil)
+        if GCD.driver then GCD.driver:Hide() end
         ShowIdle()
     end
 end
@@ -246,7 +246,10 @@ local function Create()
     spark:SetBlendMode("ADD")
     spark:Hide()
     bar:SetScript("OnEvent", Read)
-    GCD.bar, GCD.bg, GCD.border, GCD.spark = bar, bg, border, spark
+    local driver = CreateFrame("Frame")
+    driver:Hide()
+    driver:SetScript("OnUpdate", OnUpdate)
+    GCD.bar, GCD.bg, GCD.border, GCD.spark, GCD.driver = bar, bg, border, spark, driver
 
     local mover = addon.CreateUIFrame(200, 4, "GCDAnchor")
     mover:HookScript("OnDragStop", SaveMoved)
@@ -260,7 +263,7 @@ local function Create()
         editorVisible = function() return GetConfig() ~= nil end,
         showTest = function()
             GCD.start = nil
-            bar:SetScript("OnUpdate", nil)
+            if GCD.driver then GCD.driver:Hide() end
             SetProgress(0.5)
             bar:Show()
             if GCD.sparkOn then spark:Show() end
@@ -303,7 +306,7 @@ function addon.RestoreGCDSystem()
     GCD.applied = false
     if GCD.bar then
         GCD.bar:UnregisterEvent("SPELL_UPDATE_COOLDOWN")
-        GCD.bar:SetScript("OnUpdate", nil)
+        if GCD.driver then GCD.driver:Hide() end
         GCD.bar:Hide()
         GCD.start = nil
     end
