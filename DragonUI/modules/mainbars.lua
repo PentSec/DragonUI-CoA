@@ -444,6 +444,7 @@ local function GetMainBarPageCondition()
 end
 
 local function RegisterMainBarPageDriver(mainBar)
+    if InCombatLockdown() then return end
     MainbarsModule.pageCondition = GetMainBarPageCondition()
     RegisterStateDriver(mainBar, "page", MainbarsModule.pageCondition)
 end
@@ -724,8 +725,15 @@ local function SetupMainBarPageDriver(mainBar)
     -- fallback conditions empty until a /reload).
     if not FORM_PAGE_CLAUSES[class] and not noAutoFormPaging[class] then
         local formsFrame = CreateFrame("Frame")
-        formsFrame:RegisterEvent("UPDATE_SHAPESHIFT_FORMS")
-        formsFrame:SetScript("OnEvent", function()
+        local function ApplyFormsPageDriver()
+            if InCombatLockdown() then
+                if addon.CombatQueue then
+                    addon.CombatQueue:Add("mainbars_forms_page_driver", ApplyFormsPageDriver)
+                else
+                    formsFrame:RegisterEvent("PLAYER_REGEN_ENABLED")
+                end
+                return
+            end
             if GetNumShapeshiftForms() > 0 then
                 -- Re-register through the wrapper so MainbarsModule.pageCondition
                 -- stays current for SyncMainBarPageCondition.
@@ -737,6 +745,16 @@ local function SetupMainBarPageDriver(mainBar)
                     end
                 end
                 formsFrame:UnregisterEvent("UPDATE_SHAPESHIFT_FORMS")
+                formsFrame:UnregisterEvent("PLAYER_REGEN_ENABLED")
+            end
+        end
+        formsFrame:RegisterEvent("UPDATE_SHAPESHIFT_FORMS")
+        formsFrame:SetScript("OnEvent", function(_, event)
+            if event == "PLAYER_REGEN_ENABLED" then
+                formsFrame:UnregisterEvent("PLAYER_REGEN_ENABLED")
+            end
+            if GetNumShapeshiftForms() > 0 then
+                ApplyFormsPageDriver()
             end
         end)
     end
