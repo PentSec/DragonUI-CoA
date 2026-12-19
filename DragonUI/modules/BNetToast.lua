@@ -469,7 +469,8 @@ local function HookToastPosition()
             return origSetPoint(self, ...)
         end
 
-        if toastAnchor and toastAnchor:IsShown() then
+        -- The mover has no position until the editor places it; a toast anchored to it is never drawn.
+        if toastAnchor and toastAnchor:IsShown() and addon.EditorMode and addon.EditorMode:IsActive() then
             -- Editor mode active: anchor toast to mover
             return origSetPoint(self, "CENTER", toastAnchor, "CENTER", 0, 0)
         end
@@ -511,8 +512,12 @@ local function ApplyWidgetPosition()
     end
 
     if BNToastFrame then
-        BNToastFrame:ClearAllPoints()
-        BNToastFrame:SetPoint("CENTER", toastAnchor, "CENTER", 0, 0)
+        if cfg.custom_position then
+            BNToastFrame:ClearAllPoints()
+            BNToastFrame:SetPoint("CENTER", toastAnchor, "CENTER", 0, 0)
+        elseif BNToastFrame_UpdateAnchor then
+            BNToastFrame_UpdateAnchor(true)   -- no saved spot: back to the client's place above chat
+        end
     end
 end
 
@@ -521,6 +526,7 @@ function SetupToastEditorAnchor()
 
     -- BNToastFrame is ~230x60 in Blizzard XML
     toastAnchor = addon.CreateUIFrame(230, 60, "bnToast")
+    toastAnchor:Hide()   -- shown only by the editor (showTest)
     toastAnchor:HookScript("OnDragStop", function(self)
         self.DragonUI_WasDragged = true
         PersistToastPosition()
